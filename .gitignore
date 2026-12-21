@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.next/
+data/pglite/
+data/twiggy_genie_v1.zip
+.env
+*.log
+evals/latest_report.json

@@ -1,0 +1,25 @@
+{
+  "name": "twiggy-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@twiggy/shared && npm run build --workspace=@twiggy/api && npm run build --workspace=@twiggy/mcp && npm run build --workspace=@twiggy/web",
+    "seed": "tsx scripts/seed.ts",
+    "dev:api": "npm run dev --workspace=@twiggy/api",
+    "dev:mcp": "npm run dev --workspace=@twiggy/mcp",
+    "dev:web": "npm run dev --workspace=@twiggy/web",
+    "test": "vitest run",
+    "evals": "tsx evals/run_evals.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9",
+    "@types/node": "^22.13.10"
+  }
+}

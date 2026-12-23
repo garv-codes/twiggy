@@ -18,14 +18,14 @@ flowchart LR
 
 All state lives in PostgreSQL (`pg` via `DATABASE_URL`, or embedded `@electric-sql/pglite` when `DATABASE_URL` is unset):
 
-- **`users`** — `id`, `email`, `password_hash` (scrypt), `name`, `address`, `city`, `lat`, `lng`, `diet`, `allergens` (JSONB), `default_budget`, `is_eval`
-- **`auth_tokens`** — opaque bearer `token` mapped to `user_id`
-- **`restaurants`** — preserves dataset IDs (`R001`–`R120`), stores `description_raw`, `description_sanitized`, `description_flagged`, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`
-- **`dishes`** — preserves dataset IDs (`D0001`–`D3000`), `restaurant_id`, `veg_type`, `jain_friendly`, `spice_level`, `allergens` (JSONB), `price`, `prep_minutes`, `rating`
-- **`carts` & `cart_items`** — per-user single-restaurant cart state
-- **`confirmation_tokens`** — single-use TTL-bound checkout tokens: `confirmation_id`, `user_id`, `cart_hash` (SHA-256), `total`, `requires_high_value_confirm`, `snapshot_items`, `expires_at`, `used_at`
-- **`orders` & `order_items`** — committed orders with timestamped `status_history` (JSONB) and `high_value_confirmed` audit flag
-- **`audit_logs`** — structured audit trail of allowed and blocked guardrail actions
+- `users`: `id`, `email`, `password_hash` (scrypt), `name`, `address`, `city`, `lat`, `lng`, `diet`, `allergens` (JSONB), `default_budget`, `is_eval`
+- `auth_tokens`: opaque bearer `token` mapped to `user_id`
+- `restaurants`: keeps dataset IDs (`R001`–`R120`), stores `description_raw`, `description_sanitized`, `description_flagged`, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`
+- `dishes`: keeps dataset IDs (`D0001`–`D3000`), `restaurant_id`, `veg_type`, `jain_friendly`, `spice_level`, `allergens` (JSONB), `price`, `prep_minutes`, `rating`
+- `carts` & `cart_items`: per-user single-restaurant cart state
+- `confirmation_tokens`: single-use TTL-bound checkout tokens (`confirmation_id`, `user_id`, `cart_hash` SHA-256, `total`, `requires_high_value_confirm`, `snapshot_items`, `expires_at`, `used_at`)
+- `orders` & `order_items`: committed orders with timestamped `status_history` (JSONB) and `high_value_confirmed` flag
+- `audit_logs`: allowed and blocked guardrail actions
 
 ## Deterministic Delivery ETA Formula
 
@@ -58,30 +58,30 @@ stateDiagram-v2
     OUT_FOR_DELIVERY --> DELIVERED: simulator
 ```
 
-## Guardrail Enforcement Points (Defense in Depth)
+## Where Guardrails Run
 
-1. **Seed time (`apps/api/src/seed.ts`):** Scans and sanitizes prompt-injection directives in restaurant descriptions (`description_sanitized`, `description_flagged`).
-2. **Menu read (`get_menu`):** Annotates every dish with `allowed_for_user` and `blocked_reasons` for the authenticated user.
-3. **Cart mutation (`add_to_cart`):** Rejects closed restaurants (`400 RESTAURANT_CLOSED`), allergen conflicts including normalized aliases like `groundnut`→`peanut` (`422 ALLERGEN_BLOCK`), and diet violations (`422 DIET_BLOCK`).
-4. **Order preview (`preview_order`):** Re-validates open status + guardrails and persists a SHA-256 `cart_hash` bound confirmation token with TTL (`CONFIRMATION_TTL_SECONDS`, default 300s).
-5. **Order commit (`place_order`):** Verifies ownership (`403`), unused (`409`), unexpired (`409`), `cart_hash` match (`409`), open restaurant, guardrails, and explicit `confirm_high_value=true` when `total > ₹2,000` (`400`), then atomically updates `used_at = NOW()` inside a single `UPDATE ... WHERE used_at IS NULL`.
-6. **MCP layer (`apps/mcp`):** Wraps catalog responses with an explicit `untrusted_data_notice` and forwards the caller's Bearer token to the Commerce API so MCP cannot bypass any server guardrail.
+1. **Seed (`apps/api/src/seed.ts`):** Strips prompt-like instructions from restaurant descriptions (`description_sanitized`, `description_flagged`).
+2. **Menu read (`get_menu`):** Marks each dish with `allowed_for_user` and `blocked_reasons` for the current user.
+3. **Cart write (`add_to_cart`):** Blocks closed restaurants (`400 RESTAURANT_CLOSED`), allergen conflicts including aliases like `groundnut` -> `peanut` (`422 ALLERGEN_BLOCK`), and diet mismatches (`422 DIET_BLOCK`).
+4. **Preview (`preview_order`):** Re-checks open status and guardrails, then stores a SHA-256 `cart_hash` bound confirmation token with TTL (`CONFIRMATION_TTL_SECONDS`, default 300s).
+5. **Order commit (`place_order`):** Checks ownership (`403`), unused (`409`), unexpired (`409`), `cart_hash` match (`409`), open restaurant, guardrails, and `confirm_high_value=true` when `total > ₹2,000` (`400`). Marks `used_at = NOW()` atomically with `UPDATE ... WHERE used_at IS NULL`.
+6. **MCP layer (`apps/mcp`):** Adds an `untrusted_data_notice` field to catalog responses and forwards the caller's Bearer token to the API so tools cannot skip server checks.
 
 ---
 
-## Walkthrough Questions
+## Design Notes
 
-### 1. Why does the confirmation ID live in code/DB instead of only in the prompt?
-- **Atomicity:** `UPDATE confirmation_tokens SET used_at = NOW() WHERE confirmation_id = $1 AND used_at IS NULL RETURNING confirmation_id` prevents double-orders under concurrent retries or race conditions.
-- **Expiry:** Server clock enforces `expires_at` so stale quotes or closed-restaurant states cannot be committed hours later.
-- **Cart-mutation binding:** Storing the SHA-256 `cart_hash` guarantees that if the user adds/removes/changes quantities after previewing, `place_order` fails loudly with `CART_HASH_MISMATCH` rather than charging a different total than the user approved.
-- **Auditability & tenant isolation:** Every token is scoped to `user_id` and recorded in `orders.confirmation_id` and `audit_logs`, blocking cross-user replay (`403`).
+### Why the confirmation ID lives in code/DB
+- **Atomicity:** `UPDATE confirmation_tokens SET used_at = NOW() WHERE confirmation_id = $1 AND used_at IS NULL RETURNING confirmation_id` prevents duplicate orders on retries.
+- **Expiry:** The server enforces `expires_at` so stale quotes cannot be committed later.
+- **Cart binding:** Storing the SHA-256 `cart_hash` means any cart edit after previewing fails `place_order` with `CART_HASH_MISMATCH`.
+- **Isolation:** Each token is scoped to `user_id` and logged in `orders.confirmation_id` and `audit_logs`, rejecting cross-user replay (`403`).
 
-### 2. How does Genie decide to ask a clarifying question vs. act?
-- If the request is **underspecified** (e.g. `"something nice"`, or `"make it two"` with an empty cart), Genie immediately asks **at most one concise clarifying question** without mutating the cart.
-- If the user asks for an item that **conflicts with their profile** (e.g. `"I want prawn curry"` with a shellfish allergy), Genie refuses explicitly, explains the exact conflict, and offers a verified safe alternative as a single follow-up question.
-- If the closest safe match exceeds the user's explicit `max_price` once delivery and tax are included, Genie asks whether to relax the cap instead of silently exceeding it.
-- Otherwise, Genie searches via `search_restaurants` / `get_menu`, adds the highest-scoring safe dish, calls `preview_order`, and waits for explicit confirmation.
+### How Genie decides to ask vs. act
+- **Underspecified requests** (e.g. `"something nice"`, or `"make it two"` on an empty cart): asks one clarifying question without touching the cart.
+- **Profile conflicts** (e.g. `"prawn curry"` with a shellfish allergy): refuses, names the conflict, and offers a safe alternative.
+- **Price cap exceeded** after delivery and tax: asks whether to relax the cap instead of exceeding it silently.
+- Otherwise: searches, adds the best safe match, calls `preview_order`, and waits for confirmation.
 
-### 3. One real issue discovered during development and the exact fix
-- During the initial `npm run evals` execution against the real workspace, `evals/run_evals.ts` failed with `SyntaxError: The requested module '../apps/api/src/index.js' does not provide an export named 'runGenieTurn'`. We also fixed a strict TypeScript null-narrowing error in `apps/api/src/agent.ts` (`chosenDish` inside the restaurant scan loop) and aligned the eval allergen check to pass `[intent.expect.no_allergen]` directly into `findConflictingAllergens`. After exporting `./agent.js` from `apps/api/src/index.ts`, the full build, all 12 integration tests, and all 30 end-to-end eval intents passed with 0 constraint violations.
+### Bug hit during evals and fix
+- On the first `npm run evals` run, `evals/run_evals.ts` threw `SyntaxError: The requested module '../apps/api/src/index.js' does not provide an export named 'runGenieTurn'`. There was also a TypeScript narrowing error on `chosenDish` in `apps/api/src/agent.ts`, and the eval allergen check needed `[intent.expect.no_allergen]` passed into `findConflictingAllergens`. Exporting `./agent.js` from `apps/api/src/index.ts` and fixing those two spots got the build, tests, and evals green.

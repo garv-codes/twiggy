@@ -1,11 +1,13 @@
-# Twiggy — AI-Native Food Ordering Backend, MCP Server & Genie Agent
+# Twiggy
 
-Complete monorepo implementing:
-1. **Twiggy Commerce API (`apps/api`)** — PostgreSQL schema (with zero-config embedded PGlite fallback), idempotent seed script, auth & tenant isolation, deterministic guardrails, confirmation-ID store, order lifecycle simulator, SSE tracking stream, and `POST /api/eval/token`.
-2. **Twiggy MCP Server (`apps/mcp`)** — Stateless Streamable HTTP MCP server mounted at `/mcp` with per-user Bearer authentication and all 8 typed tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
-3. **Genie Web App (`apps/web`)** — React + Vite streaming chat interface with collapsible live MCP tool-call trace, live cart panel, high-value confirmation gate, and real-time SSE order tracker.
-4. **Shared Package (`packages/shared`)** — Zod schemas, allergen alias normalization, diet enforcement helpers, deterministic ETA calculation, pricing calculator, and prompt-injection sanitizer.
-5. **Evals & Tests (`evals/`, `tests/`)** — Automated integration tests and 30-intent end-to-end eval harness.
+Food ordering backend, MCP server, and Genie web chat agent.
+
+Monorepo layout:
+- `apps/api`: Express API with Postgres (falls back to embedded PGlite when `DATABASE_URL` is unset), seed script, auth, guardrails, order confirmation tokens, lifecycle simulator, SSE tracking, and `POST /api/eval/token`.
+- `apps/mcp`: Stateless Streamable HTTP MCP server at `/mcp` with per-user Bearer auth and 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
+- `apps/web`: React + Vite chat UI with collapsible MCP tool trace, live cart panel, high-value confirmation checkbox, and SSE order tracking.
+- `packages/shared`: Zod schemas, allergen alias normalization, diet checks, ETA and pricing helpers, and description sanitizer.
+- `evals/`, `tests/`: Integration tests and a 30-intent end-to-end eval script.
 
 ---
 
@@ -21,9 +23,9 @@ Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
-- If `DATABASE_URL` is set, Twiggy connects to your PostgreSQL server via `pg`.
-- If `DATABASE_URL` is omitted, Twiggy automatically uses **embedded PostgreSQL (PGlite)** at `./data/pglite` — zero external DB setup required.
-- If any LLM key (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENAI_API_KEY`) is set, Genie uses tool-calling LLM mode. Otherwise, it uses the built-in deterministic MCP tool-calling planner.
+- If `DATABASE_URL` is set, Twiggy connects to Postgres via `pg`.
+- If `DATABASE_URL` is omitted, it uses embedded PGlite at `./data/pglite`.
+- If an LLM key (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENAI_API_KEY`) is set, Genie uses tool-calling LLM mode. Without one, it falls back to the deterministic planner in `apps/api/src/agent.ts`.
 
 ### 3. Seed the Dataset
 The dataset (`restaurants.json`, `dishes.json`, `intents.json`) is stored in `data/raw/twiggy_genie_v1` (configurable via `TWIGGY_DATASET_DIR`):
@@ -117,7 +119,7 @@ npx @modelcontextprotocol/inspector
 | `search_restaurants` | Filter by `city`, `cuisine`, `query`, `veg`, `jain`, `max_price`, `min_rating`, `max_eta_mins`, `open_only` |
 | `get_menu` | Menu for a restaurant ID (e.g. `R001`) with per-user `allowed_for_user` & `blocked_reasons` |
 | `add_to_cart` | Add dish (`dish_id`, `quantity`); enforces closed-restaurant, allergen & diet guardrails |
-| `view_cart` | Cart items, authoritative subtotal/delivery/tax/total, ETA, high-value flag |
+| `view_cart` | Cart items, subtotal, delivery fee, tax, total, ETA, and high-value flag |
 | `preview_order` | Mints single-use, TTL-bound `confirmation_id` tied to `(user_id, cart_hash)` |
 | `place_order` | Requires valid, unused, unexpired `confirmation_id` matching cart hash (and `confirm_high_value=true` when total > ₹2,000) |
 | `track_order` | Status & timestamped history (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) |
@@ -125,21 +127,21 @@ npx @modelcontextprotocol/inspector
 
 ---
 
-## Verification: Automated Tests & Evals
+## Tests & Evals
 
-### Run Unit + Integration + Live MCP Tests
+### Integration & MCP Tests
 ```bash
 npm test
 ```
-Verified output: **12/12 passed** (`tests/twiggy.integration.test.ts`), covering allergen aliases, diet rules, deterministic ETA, prompt-injection sanitization, eval token isolation, cross-tenant `403`, closed-restaurant rejection, expired/reused/mismatched `confirmation_id` rejection, `> ₹2,000` high-value gate, order lifecycle simulator transitions, cancellation cutoff, and all 8 MCP tools over Streamable HTTP.
+Runs `tests/twiggy.integration.test.ts` (12 tests) covering allergen aliases, diet rules, ETA math, description sanitization, eval token isolation, cross-tenant `403`, closed restaurants, expired/reused/mismatched `confirmation_id`, the `> ₹2,000` high-value gate, order lifecycle transitions, cancellation cutoff, and all 8 MCP tools over Streamable HTTP.
 
-### Run End-to-End Eval Suite (30 intents)
+### End-to-End Evals (30 intents)
 ```bash
 npm run evals
 ```
 
-### Actual Verified Eval Results (`evals/latest_report.json`)
-Run timestamp: `2026-12-21T18:41:46.328Z` (mode: `deterministic-mcp-planner`, 30 intents from `intents.json` executed end-to-end against real DB + API + `/mcp` server):
+### Eval Results (`evals/latest_report.json`)
+Last run: `2026-12-21T18:41:46.328Z` (`deterministic-mcp-planner` mode, 30 intents from `intents.json` run against API + `/mcp`):
 
 | Metric | Value |
 |--------|-------|

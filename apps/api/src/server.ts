@@ -60,7 +60,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── M1: Auth & Profile ────────────────────────────────────────────────────
+  // Auth & profile
   app.post('/api/auth/signup', async (req, res, next) => {
     try {
       const parsed = SignupRequestSchema.safeParse(req.body);
@@ -131,7 +131,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── Required Eval Contract ────────────────────────────────────────────────
+  // Eval token endpoint (creates an isolated user with the requested profile)
   app.post('/api/eval/token', async (req, res, next) => {
     try {
       const parsed = EvalTokenRequestSchema.safeParse(req.body ?? {});
@@ -220,7 +220,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── M2: Restaurants & Menus ───────────────────────────────────────────────
+  // Restaurants & menus
   app.get('/api/restaurants', auth, async (req, res, next) => {
     try {
       const parseBool = (v: unknown) =>
@@ -264,7 +264,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── Cart ──────────────────────────────────────────────────────────────────
+  // Cart
   app.get('/api/cart', auth, async (req, res, next) => {
     try {
       const cart = await getCart(db, req.user!);
@@ -320,7 +320,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── Orders & Confirmation Gate ────────────────────────────────────────────
+  // Orders & confirmation flow
   app.post('/api/orders/preview', auth, async (req, res, next) => {
     try {
       const preview = await previewOrder(db, req.user!);
@@ -381,7 +381,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // G3: Live order tracking over Server-Sent Events (SSE)
+  // Live order status stream (SSE)
   app.get('/api/orders/:id/stream', auth, async (req, res, next) => {
     try {
       const order = await getOrder(db, req.user!, String(req.params.id));
@@ -417,7 +417,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // G2: Preference memory
+  // Past order preferences
   app.get('/api/preferences', auth, async (req, res, next) => {
     try {
       const preferences = await getUserPreferences(db, req.user!);
@@ -427,7 +427,7 @@ export function createApiApp(db: Database): express.Express {
     }
   });
 
-  // ── M4 / G1: Genie Agent Chat (SSE streaming + live tool-call trace) ─────
+  // Genie chat (SSE streaming + tool-call trace)
   const genieSessions = new Map<string, AgentSessionState>();
 
   app.post('/api/genie/chat', auth, async (req, res) => {

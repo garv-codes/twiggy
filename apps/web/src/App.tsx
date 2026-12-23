@@ -87,7 +87,7 @@ export function App() {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Hi! I am **Genie**, your Twiggy ordering assistant. Tell me what you are craving — I enforce your diet, allergy, ETA, and confirmation guardrails automatically via MCP tools.',
+        'Hi, I am Genie. Tell me what you want to eat and I will search menus, check your diet and allergies, and show a preview before placing an order.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -159,7 +159,7 @@ export function App() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // G3: Live order tracking over SSE (using fetch stream so Authorization header works)
+  // Live order tracking over SSE (fetch stream so Authorization header is sent)
   useEffect(() => {
     if (!token || !activeOrder) return;
     if (activeOrder.status === 'DELIVERED' || activeOrder.status === 'CANCELLED') return;

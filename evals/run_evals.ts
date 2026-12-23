@@ -101,7 +101,7 @@ async function main() {
       });
       const latencyMs = Date.now() - start;
 
-      // Inspect authoritative cart via API
+      // Check cart state via API
       const cartRes = await fetch(`${api.url}/api/cart`, {
         headers: { Authorization: `Bearer ${token}` },
       });

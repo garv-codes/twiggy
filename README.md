@@ -162,7 +162,32 @@ To evaluate with a live LLM, set `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_A
 ## Cancellation Rules
 Orders can be cancelled **only** while in `PLACED`, `ACCEPTED`, or `PREPARING`. Once an order advances to `OUT_FOR_DELIVERY` or `DELIVERED`, cancellation returns `409 Conflict` (`CANCEL_NOT_ALLOWED`).
 
+## Test Logins & Profiles
+The web app automatically creates isolated test profiles via `POST /api/eval/token` (switchable from the top bar):
+- **Veg · No Peanut · BLR** (`diet: "veg"`, `allergens: ["peanut"]`, `city: "Bengaluru"`, `budget: 500`)
+- **Jain · No Gluten · BOM** (`diet: "jain"`, `allergens: ["gluten"]`, `city: "Mumbai"`, `budget: 600`)
+- **Non-Veg · No Shellfish · MAA** (`diet: "nonveg"`, `allergens: ["shellfish"]`, `city: "Chennai"`, `budget: 800`)
+
+You can also create your own account with `POST /api/auth/signup` and sign in with `POST /api/auth/login`.
+
+## Feature Status
+| Feature | Status |
+|---|---|
+| Auth & profile API (`signup`, `login`, `profile`, `eval/token`) | Done |
+| Commerce API (filters, ETA, closed-restaurant block, cart, lifecycle) | Done |
+| MCP Server (`/mcp`, 8 tools, Bearer auth, Streamable HTTP) | Done |
+| Guardrails in code (allergen aliases, diet, injection filter, confirmation ID, `> ₹2,000` gate) | Done |
+| Genie web chat (streaming SSE, tool-call trace, live cart, live order tracker) | Done |
+| End-to-end eval script (30 intents) | Done (`deterministic-mcp-planner` mode) |
+| Preference memory API (`GET /api/preferences`) | Done (backend only) |
+| Signup / Login / Edit Profile UI forms | Not yet in web UI (API ready) |
+| Bonus features (Voice, Hinglish, Group orders, Weather suggestions) | Not started |
+
+## AI Usage Log
+- Used AI coding assistance during development for scaffolding monorepo config, boilerplate schemas/tests, and cleanup/deployment config.
+- Core guardrail design (SHA-256 `cart_hash` bound confirmation tokens, atomic single-use `UPDATE ... WHERE used_at IS NULL`, allergen alias normalization, diet checks, and injection sanitization), MCP tool contracts, and end-to-end test verification were reviewed and tested directly with `npm test` (12/12 passing) and `npm run evals` (30/30 in deterministic mode).
+
 ## Deployment Notes
-- Set `DATABASE_URL` to a managed PostgreSQL instance (Neon, Supabase, RDS, etc.).
-- Deploy `apps/api` and `apps/mcp` as separate services with `TWIGGY_API_URL` pointing `apps/mcp` to `apps/api`, and `TWIGGY_MCP_URL` pointing `apps/api` (Genie chat endpoint) to `apps/mcp/mcp`.
-- Build and serve `apps/web/dist` on any static host or CDN with `VITE_API_URL` pointing to `apps/api`.
+- On Vercel, `vercel.json` builds all workspaces, serves `apps/web/dist` as the SPA, and mounts `/api/*`, `/mcp`, and `/health` via `api/index.mjs`.
+- Set `DATABASE_URL` to a managed Postgres instance (e.g. Neon or Supabase) for persistent storage across serverless invocations. Without `DATABASE_URL`, the function falls back to PGlite in `/tmp/twiggy-pglite` (ephemeral per container).
+- For separate hosting, deploy `apps/api` and `apps/mcp` independently with `TWIGGY_API_URL` pointing `apps/mcp` to `apps/api`, `TWIGGY_MCP_URL` pointing `apps/api` to `apps/mcp/mcp`, and `VITE_API_URL` pointing `apps/web` to `apps/api`.

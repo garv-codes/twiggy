@@ -180,8 +180,10 @@ export async function createDatabase(options?: {
 
   let dataDir: string | undefined;
   if (!options?.inMemory) {
-    const rawDir =
-      options?.pgliteDataDir ?? process.env.PGLITE_DATA_DIR ?? path.resolve(process.cwd(), 'data/pglite');
+    const defaultDir = process.env.VERCEL
+      ? '/tmp/twiggy-pglite'
+      : path.resolve(process.cwd(), 'data/pglite');
+    const rawDir = options?.pgliteDataDir ?? process.env.PGLITE_DATA_DIR ?? defaultDir;
     fs.mkdirSync(rawDir, { recursive: true });
     dataDir = rawDir;
   }

@@ -85,3 +85,10 @@ stateDiagram-v2
 
 ### Bug hit during evals and fix
 - On the first `npm run evals` run, `evals/run_evals.ts` threw `SyntaxError: The requested module '../apps/api/src/index.js' does not provide an export named 'runGenieTurn'`. There was also a TypeScript narrowing error on `chosenDish` in `apps/api/src/agent.ts`, and the eval allergen check needed `[intent.expect.no_allergen]` passed into `findConflictingAllergens`. Exporting `./agent.js` from `apps/api/src/index.ts` and fixing those two spots got the build, tests, and evals green.
+
+## Trade-offs
+- **Stateless MCP over Streamable HTTP:** Easier to deploy on serverless and works cleanly with multiple clients without sticky sessions, at the cost of verifying the Bearer token on each request against the API.
+- **PGlite fallback vs. external Postgres:** Embedded PGlite lets anyone run `npm run seed` and the test suite locally with no database setup, while Postgres (`DATABASE_URL`) is used for shared persistence across serverless containers in production.
+- **Deterministic planner fallback vs. LLM-only:** Genie supports live tool-calling LLMs (OpenRouter, Groq, Gemini, OpenAI) when an API key is set, and falls back to a deterministic MCP planner when unset so evals and demos stay reproducible and free of flaky rate limits. The trade-off is less flexible phrasing on edge-case natural language compared to an LLM.
+- **In-memory chat session state:** `genieSessions` in `apps/api/src/server.ts` is kept in a `Map` for simplicity; a production multi-instance deployment should move session state into Postgres.
+- **Single-restaurant carts:** Keeps ETA, delivery fee, and `cart_hash` straightforward and matches typical delivery apps, at the cost of disallowing mixed-restaurant baskets.

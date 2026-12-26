@@ -438,7 +438,11 @@ export function createApiApp(db: Database): express.Express {
       return;
     }
 
-    const mcpUrl = process.env.TWIGGY_MCP_URL ?? 'http://localhost:4001/mcp';
+    const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol ?? 'http').split(',')[0].trim();
+    const host = req.headers.host;
+    const mcpUrl =
+      process.env.TWIGGY_MCP_URL ??
+      (process.env.VERCEL && host ? `${proto}://${host}/mcp` : 'http://localhost:4001/mcp');
     const state = genieSessions.get(sessionKey) ?? createInitialSessionState();
     genieSessions.set(sessionKey, state);
 

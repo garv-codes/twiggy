@@ -36,9 +36,14 @@ import {
   updateCartItemQuantity,
 } from './services/commerce.js';
 import { orderEvents, OrderStatusEvent } from './simulator.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AgentSessionState, createInitialSessionState, runGenieTurn } from './agent.js';
 
-export function createApiApp(db: Database): express.Express {
+export interface ApiAppOptions {
+  mcpServerFactory?: (bearerToken: string) => McpServer;
+}
+
+export function createApiApp(db: Database, options?: ApiAppOptions): express.Express {
   const app = express();
   app.use(cors());
   app.use(express.json());
@@ -461,6 +466,7 @@ export function createApiApp(db: Database): express.Express {
         user: req.user!,
         message,
         state,
+        mcpServerFactory: options?.mcpServerFactory,
         onEvent: wantsStream
           ? (evt) => {
               res.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt.payload)}\n\n`);

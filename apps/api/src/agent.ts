@@ -1,5 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CartDTO, DishDTO, PreviewOrderResponse, RestaurantDTO, UserProfile } from '@twiggy/shared';
 import { HIGH_VALUE_THRESHOLD_INR, normalizeAllergen, normalizeAllergens } from '@twiggy/shared';
 
@@ -133,21 +135,33 @@ async function withMcpClient<T>(
   bearerToken: string,
   fn: (caller: McpToolCaller, client: Client) => Promise<T>,
   onEvent?: AgentEventCallback,
+  mcpServerFactory?: (bearerToken: string) => McpServer,
 ): Promise<T> {
   const client = new Client({ name: 'twiggy-genie', version: '1.0.0' });
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
-    requestInit: {
-      headers: {
-        Authorization: `Bearer ${bearerToken}`,
+  let mcpServer: McpServer | undefined;
+
+  if (mcpServerFactory) {
+    mcpServer = mcpServerFactory(bearerToken);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await mcpServer.connect(serverTransport);
+    await client.connect(clientTransport);
+  } else {
+    const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+      requestInit: {
+        headers: {
+          Authorization: `Bearer ${bearerToken}`,
+        },
       },
-    },
-  });
-  await client.connect(transport);
+    });
+    await client.connect(transport);
+  }
+
   try {
     const caller = new McpToolCaller(client, onEvent);
     return await fn(caller, client);
   } finally {
     await client.close().catch(() => {});
+    await mcpServer?.close().catch(() => {});
   }
 }
 
@@ -879,6 +893,7 @@ export async function runGenieTurn(options: {
   state?: AgentSessionState;
   onEvent?: AgentEventCallback;
   forceDeterministic?: boolean;
+  mcpServerFactory?: (bearerToken: string) => McpServer;
 }): Promise<AgentTurnResult> {
   const state = options.state ?? createInitialSessionState();
   const llm = options.forceDeterministic ? null : resolveLlmConfig();
@@ -942,5 +957,6 @@ export async function runGenieTurn(options: {
       return finalResult;
     },
     options.onEvent,
+    options.mcpServerFactory,
   );
 }

@@ -1,9 +1,11 @@
+import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
   createApiApp,
   createDatabase,
+  mapUserRow,
   seedDatabase,
 } from '../apps/api/dist/index.js';
 import { createTwiggyMcpServer } from '../apps/mcp/dist/index.js';
@@ -19,11 +21,24 @@ async function getApp() {
         await seedDatabase(db);
       }
 
+      // Bind an internal loopback server inside this container so MCP tool calls
+      // always hit the same DB instance instead of bouncing across serverless containers.
+      let localApiUrl = '';
+      const mcpServerFactory = (token) => createTwiggyMcpServer(localApiUrl, token);
+
+      const apiApp = createApiApp(db, { mcpServerFactory });
+      const internalServer = http.createServer(apiApp);
+      await new Promise((resolve) => {
+        internalServer.listen(0, '127.0.0.1', resolve);
+      });
+      const addr = internalServer.address();
+      localApiUrl = `http://127.0.0.1:${addr.port}`;
+
       const root = express();
       root.use(cors());
       root.use(express.json());
 
-      // Mount /mcp with per-request Bearer auth verified against the Commerce API
+      // Mount /mcp with per-request Bearer auth verified directly against db
       root.post('/mcp', async (req, res) => {
         const auth = req.headers.authorization;
         const parts = auth ? auth.split(' ') : [];
@@ -42,16 +57,11 @@ async function getApp() {
           return;
         }
 
-        const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol ?? 'https')
-          .split(',')[0]
-          .trim();
-        const apiUrl =
-          process.env.TWIGGY_API_URL ?? `${proto}://${req.headers.host}`;
-
-        const check = await fetch(`${apiUrl}/api/profile`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!check.ok) {
+        const authRes = await db.query(
+          `SELECT u.* FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1`,
+          [token],
+        );
+        if (authRes.rows.length === 0) {
           res.status(401).json({
             error: {
               code: 'UNAUTHORIZED',
@@ -60,8 +70,10 @@ async function getApp() {
           });
           return;
         }
+        // Sanity check row maps cleanly
+        mapUserRow(authRes.rows[0]);
 
-        const mcpServer = createTwiggyMcpServer(apiUrl, token);
+        const mcpServer = createTwiggyMcpServer(localApiUrl, token);
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
         });
@@ -103,7 +115,7 @@ async function getApp() {
       });
 
       // Mount Commerce API (/health, /api/*)
-      root.use(createApiApp(db));
+      root.use(apiApp);
       return root;
     })();
   }

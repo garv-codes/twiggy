@@ -896,7 +896,7 @@ export async function cancelOrder(
 }
 
 /**
- * G2: Preference memory derived from past orders, filtered through current guardrails.
+ * Preference memory derived from past orders, filtered through current guardrails.
  */
 export async function getUserPreferences(db: Database, user: AuthUser) {
   const res = await db.query(

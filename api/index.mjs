@@ -7,6 +7,7 @@ import {
   createDatabase,
   mapUserRow,
   seedDatabase,
+  startOrderSimulator,
 } from '../apps/api/dist/index.js';
 import { createTwiggyMcpServer } from '../apps/mcp/dist/index.js';
 
@@ -20,6 +21,7 @@ async function getApp() {
       if (Number(existing.rows[0]?.count ?? 0) === 0) {
         await seedDatabase(db);
       }
+      startOrderSimulator(db);
 
       // Bind an internal loopback server inside this container so MCP tool calls
       // always hit the same DB instance instead of bouncing across serverless containers.

@@ -79,6 +79,19 @@ const QUICK_PROMPTS = [
   'yes',
 ];
 
+function renderFormattedText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={i}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
+
 export function App() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -379,7 +392,7 @@ export function App() {
           <div className="messages">
             {messages.map((m) => (
               <div key={m.id} className={`msg ${m.role}`}>
-                <div>{m.content || (sending ? '...' : '')}</div>
+                <div>{m.content ? renderFormattedText(m.content) : sending ? '...' : ''}</div>
                 {m.traces && m.traces.length > 0 && (
                   <div className="trace-box">
                     <button

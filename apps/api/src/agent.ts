@@ -198,6 +198,24 @@ function detectCuisineKeyword(text: string): string | undefined {
   return undefined;
 }
 
+const SUPPORTED_CUISINES = [
+  'Biryani',
+  'Chinese',
+  'Desserts',
+  'Healthy',
+  'North Indian',
+  'Seafood',
+  'South Indian',
+  'Street Food',
+];
+
+function detectUnsupportedCuisine(text: string): string | undefined {
+  const m = text.toLowerCase().match(
+    /\b(mexican|italian|japanese|thai|korean|french|spanish|greek|mediterranean|lebanese|american|continental|vietnamese|turkish|pizza|pasta|burger|sushi|ramen|taco|tacos|burrito|burritos|quesadilla|nachos)\b/,
+  );
+  return m ? m[1] : undefined;
+}
+
 function extractDishSearchTerms(text: string): string[] {
   const lower = text.toLowerCase();
   const candidates = [
@@ -530,6 +548,19 @@ async function runDeterministicTurn(
   const cuisine = detectCuisineKeyword(message);
   const namedRestaurant = extractNamedRestaurant(message);
   const dishTerms = extractDishSearchTerms(message);
+  const unsupportedCuisine = !cuisine && !namedRestaurant && dishTerms.length === 0
+    ? detectUnsupportedCuisine(message)
+    : undefined;
+  if (unsupportedCuisine) {
+    const label = unsupportedCuisine.charAt(0).toUpperCase() + unsupportedCuisine.slice(1);
+    return {
+      reply: `We don't have **${label}** restaurants in ${user.city} yet. Available cuisines here: ${SUPPORTED_CUISINES.join(', ')}. Which one would you like instead?`,
+      cart: null,
+      preview: null,
+      order_id: null,
+      asked_clarifying_question: true,
+    };
+  }
   const requestedSpicy = /\bspicy|hot|mirchi\b/i.test(lower);
   const requestedLight = /\blight|mild|not spicy\b/i.test(lower);
   const requestedJain = user.diet === 'jain' || /\bjain\b/i.test(lower);

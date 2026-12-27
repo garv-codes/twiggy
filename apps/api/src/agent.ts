@@ -325,6 +325,10 @@ async function runDeterministicTurn(
     /^(something nice|anything good|surprise me|hungry|food|what should i eat|order food|recommend something)\W*$/i.test(
       lower.trim(),
     );
+  const isBrowseMsg =
+    /\b(what('?s| is| all is| all)?\s+(available|here|on the menu)|what do you have|what can i order|show (me )?(restaurants|options|cuisines|what('?s| is) available)|list (restaurants|cuisines|options)|available (restaurants|cuisines|options)|browse|what cuisines)\b/i.test(
+      lower,
+    );
 
   // Confirmation flow
   if (isConfirmMsg && nextState.pending_confirmation_id) {
@@ -516,6 +520,53 @@ async function runDeterministicTurn(
     askedClarifying = true;
     return {
       reply: `What cuisine or mood are you in for (${user.city}, ${user.diet} options) — for example, South Indian, North Indian, Biryani, or a light meal, and any budget?`,
+      cart: null,
+      preview: null,
+      order_id: null,
+      asked_clarifying_question: true,
+    };
+  }
+
+  // Browse / discovery question: list available cuisines and open restaurants without touching the cart
+  if (isBrowseMsg) {
+    const browseArgs: Record<string, unknown> = {
+      city: user.city,
+      open_only: true,
+      limit: 20,
+    };
+    const requestedCuisine = detectCuisineKeyword(message);
+    if (requestedCuisine) browseArgs.cuisine = requestedCuisine;
+    if (user.diet === 'jain') browseArgs.jain = true;
+    else if (user.diet === 'veg') browseArgs.veg = true;
+    const maxPrice = parseMaxPrice(message);
+    if (maxPrice) browseArgs.max_price = maxPrice;
+
+    const searchRes = await caller.call('search_restaurants', browseArgs);
+    const list: RestaurantDTO[] = searchRes.ok ? (searchRes.data.restaurants ?? []) : [];
+    if (list.length === 0) {
+      return {
+        reply: `No open restaurants matched those filters in ${user.city}. Try relaxing the cuisine or budget?`,
+        cart: null,
+        preview: null,
+        order_id: null,
+        asked_clarifying_question: true,
+      };
+    }
+
+    const cuisines = [...new Set(list.map((r) => r.cuisine))].sort();
+    const topLines = list.slice(0, 6).map(
+      (r) => `- **${r.name}** (${r.cuisine}, ★${r.rating}, ~${r.eta_mins ?? 30} mins, avg ₹${r.avg_price ?? 250})`,
+    );
+    return {
+      reply: [
+        `Open in **${user.city}** for your **${user.diet}** profile:`,
+        `Cuisines: ${cuisines.join(', ')}`,
+        '',
+        'Top picks:',
+        ...topLines,
+        '',
+        'Tell me a restaurant or cuisine (and any budget or spice preference) and I will find safe dishes for you.',
+      ].join('\n'),
       cart: null,
       preview: null,
       order_id: null,

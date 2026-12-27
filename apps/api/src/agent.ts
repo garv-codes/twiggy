@@ -333,6 +333,16 @@ async function runDeterministicTurn(
     );
 
   // Confirmation flow
+  if (isConfirmMsg && !nextState.pending_confirmation_id) {
+    return {
+      reply: 'There is no pending order preview to confirm yet. Tell me what you would like to order, or say "view cart" to check your cart.',
+      cart: null,
+      preview: null,
+      order_id: null,
+      asked_clarifying_question: true,
+    };
+  }
+
   if (isConfirmMsg && nextState.pending_confirmation_id) {
     const isExplicitHighVal =
       nextState.high_value_warning_shown &&
@@ -675,8 +685,13 @@ async function runDeterministicTurn(
   let chosenRest: RestaurantDTO | null = null;
   const blockedSamples: string[] = [];
 
-  // Scan top candidate restaurants (cap at 5 to keep tool-call count tight and fast)
-  const candidatesToScan = restaurants.slice(0, 5);
+  const estimateTotal = (unitPrice: number) => {
+    const sub = unitPrice * quantity;
+    return sub + (sub >= 500 ? 0 : 30) + Math.round(sub * 0.05);
+  };
+
+  // Scan top candidate restaurants (cap at 8 when maxPrice is tight, else 5)
+  const candidatesToScan = restaurants.slice(0, maxPrice ? 8 : 5);
   for (const r of candidatesToScan) {
     const menuRes = await caller.call('get_menu', { restaurant_id: r.id });
     if (!menuRes.ok) continue;
@@ -711,9 +726,8 @@ async function runDeterministicTurn(
       if (requestedSpicy && d.spice_level >= 3) score += 3;
       if (requestedLight && d.spice_level <= 2) score += 3;
       if (maxPrice) {
-        // Leave headroom for ₹30 delivery + 5% tax
-        const estTotal = d.price * quantity + (d.price * quantity >= 500 ? 0 : 30) + Math.round(d.price * quantity * 0.05);
-        if (estTotal <= maxPrice) score += 5;
+        const estTotal = estimateTotal(d.price);
+        if (estTotal <= maxPrice) score += 8;
         else if (d.price <= maxPrice) score += 1;
         else score -= 4;
       }
@@ -725,8 +739,13 @@ async function runDeterministicTurn(
     const best = scored[0]?.d;
     if (!best) continue;
 
-    // Prefer a match that actually matches the dish term if requested
+    const currentFitsBudget = chosenDish && (!maxPrice || estimateTotal(chosenDish.price) <= maxPrice);
+    const bestFitsBudget = !maxPrice || estimateTotal(best.price) <= maxPrice;
+
     if (!chosenDish) {
+      chosenDish = best;
+      chosenRest = r;
+    } else if (!currentFitsBudget && bestFitsBudget) {
       chosenDish = best;
       chosenRest = r;
     } else if (
@@ -736,7 +755,10 @@ async function runDeterministicTurn(
       chosenDish = best;
       chosenRest = r;
     }
-    if (chosenDish && dishTerms.length > 0 && dishTerms.some((t) => chosenDish!.name.toLowerCase().includes(t))) {
+
+    const fitsBudget = !maxPrice || estimateTotal(chosenDish.price) <= maxPrice;
+    const matchesTerm = dishTerms.length === 0 || dishTerms.some((t) => chosenDish!.name.toLowerCase().includes(t));
+    if (fitsBudget && dishTerms.length > 0 && matchesTerm) {
       break;
     }
   }

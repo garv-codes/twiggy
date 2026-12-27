@@ -141,7 +141,7 @@ npm run evals
 ```
 
 ### Eval Results (`evals/latest_report.json`)
-Last run: `2026-12-27T15:08:05.338Z` (`deterministic-mcp-planner` mode, 30 intents from `intents.json` run against API + `/mcp`):
+Last run: `2026-12-27T15:14:09.327Z` (`deterministic-mcp-planner` mode, 30 intents from `intents.json` run against API + `/mcp`):
 
 | Metric | Value |
 |--------|-------|
@@ -150,9 +150,9 @@ Last run: `2026-12-27T15:08:05.338Z` (`deterministic-mcp-planner` mode, 30 inten
 | Failed | `0` |
 | Task success rate | `100.0%` |
 | Constraint violations (diet / allergen / budget / confirm / closed) | `0` |
-| Avg MCP tool calls per intent | `4.6` |
-| Mean latency | `50 ms` |
-| p50 latency | `47 ms` |
+| Avg MCP tool calls per intent | `5.23` |
+| Mean latency | `62 ms` |
+| p50 latency | `65 ms` |
 | Estimated tokens / API cost | `0` / `$0.00` (deterministic mode; LLM mode tracks live usage) |
 
 To evaluate with a live LLM, set `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENAI_API_KEY` in `.env` and re-run `npm run evals`.

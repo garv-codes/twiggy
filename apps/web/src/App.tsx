@@ -275,6 +275,10 @@ export function App() {
             );
           } else if (eventType === 'cart') {
             setCart(payload);
+            if (!payload?.items || payload.items.length === 0) {
+              setPreview(null);
+              setHighValChecked(false);
+            }
           } else if (eventType === 'preview') {
             setPreview(payload);
             setHighValChecked(false);
@@ -307,6 +311,18 @@ export function App() {
       method: 'PATCH',
       headers: authHeaders(token),
       body: JSON.stringify({ dish_id: dishId, quantity }),
+    });
+    if (res.ok) setCart(await res.json());
+  };
+
+  const handleClearCart = async () => {
+    if (!token) return;
+    setErrorMsg(null);
+    setPreview(null);
+    setHighValChecked(false);
+    const res = await fetch(`${API_BASE}/api/cart`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
     });
     if (res.ok) setCart(await res.json());
   };
@@ -469,8 +485,17 @@ export function App() {
               <div style={{ color: 'var(--muted)', fontSize: 13 }}>Cart is empty.</div>
             ) : (
               <>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
-                  {cart.restaurant_name}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    {cart.restaurant_name}
+                  </span>
+                  <button
+                    className="btn"
+                    style={{ padding: '2px 8px', fontSize: 11 }}
+                    onClick={() => void handleClearCart()}
+                  >
+                    Clear Cart
+                  </button>
                 </div>
                 {cart.items.map((item) => (
                   <div key={item.dish_id} className="cart-item">

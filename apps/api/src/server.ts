@@ -467,6 +467,7 @@ export function createApiApp(db: Database, options?: ApiAppOptions): express.Exp
         message,
         state,
         mcpServerFactory: options?.mcpServerFactory,
+        onClearCart: () => clearCart(db, req.user!),
         onEvent: wantsStream
           ? (evt) => {
               res.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt.payload)}\n\n`);

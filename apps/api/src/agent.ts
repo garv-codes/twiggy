@@ -301,6 +301,7 @@ async function runDeterministicTurn(
   message: string,
   state: AgentSessionState,
   onEvent?: AgentEventCallback,
+  onClearCart?: () => Promise<CartDTO>,
 ): Promise<{
   reply: string;
   cart: CartDTO | null;
@@ -319,6 +320,7 @@ async function runDeterministicTurn(
   const isTrackMsg = /\b(track|status|where is my order)\b/i.test(lower);
   const isCancelMsg = /\b(cancel)\b/i.test(lower);
   const isViewCartMsg = /\b(view cart|show cart|what'?s in my cart|my cart)\b/i.test(lower);
+  const isClearCartMsg = /\b(clear|empty|reset|wipe)\s+(the\s+|my\s+)?cart\b|\bremove\s+all(\s+items)?(\s+from\s+(the\s+|my\s+)?cart)?\b/i.test(lower);
   const isMakeItTwo = /^(make it two|make it 2|double it|add one more|one more)$/i.test(lower.trim());
   const isSwapLessSpicy = /\b(swap|replace|change)\b.*\b(less spicy|mild|not spicy|lighter)\b/i.test(lower);
   const isVague =
@@ -441,6 +443,25 @@ async function runDeterministicTurn(
     return {
       reply: `Cannot cancel order ${targetId}: ${res.data?.error?.message ?? 'Not allowed.'}`,
       cart: null,
+      preview: null,
+      order_id: null,
+      asked_clarifying_question: false,
+    };
+  }
+
+  // Clear cart
+  if (isClearCartMsg && onClearCart) {
+    const emptyCart = await onClearCart();
+    nextState.pending_confirmation_id = null;
+    nextState.pending_requires_high_value = false;
+    nextState.high_value_warning_shown = false;
+    nextState.last_dish_id = null;
+    nextState.last_restaurant_id = null;
+    onEvent?.({ type: 'cart', payload: emptyCart });
+    Object.assign(state, nextState);
+    return {
+      reply: 'Your cart has been cleared. Tell me what you would like to order next!',
+      cart: emptyCart,
       preview: null,
       order_id: null,
       asked_clarifying_question: false,
@@ -976,6 +997,7 @@ export async function runGenieTurn(options: {
   onEvent?: AgentEventCallback;
   forceDeterministic?: boolean;
   mcpServerFactory?: (bearerToken: string) => McpServer;
+  onClearCart?: () => Promise<CartDTO>;
 }): Promise<AgentTurnResult> {
   const state = options.state ?? createInitialSessionState();
   const llm = options.forceDeterministic ? null : resolveLlmConfig();
@@ -1009,6 +1031,7 @@ export async function runGenieTurn(options: {
           options.message,
           state,
           options.onEvent,
+          options.onClearCart,
         );
       }
 
